@@ -1,8 +1,11 @@
 # Black-Box Optimisation (BBO) Capstone Project
 
-## 1. Project overview
+## Datasheet and model card
 
-> **Project documentation:** [Datasheet](DATASHEET.md) (the data set) · [Model card](MODEL_CARD.md) (the optimisation approach)
+- **[Datasheet](DATASHEET.md):** documents the data set: why it was created, what it contains, how the queries were collected, preprocessing, intended and inappropriate uses, and maintenance.
+- **[Model card](MODEL_CARD.md):** documents the optimisation approach: intended use, how the strategy evolved across rounds 1–10, performance on all eight functions, assumptions, limitations and ethical considerations.
+
+## 1. Project overview
 
 This project tackles eight unknown functions. I can't see their formulas or gradients. I can only submit an input and receive an output. The goal is to find the input that gives the highest output for each function, using as few queries as possible.
 
