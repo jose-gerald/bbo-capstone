@@ -14,7 +14,7 @@ from week5_rigorous import (
 )
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 DIMENSIONS = (2, 2, 3, 4, 4, 5, 6, 8)
 
 

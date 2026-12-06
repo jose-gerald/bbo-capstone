@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 KERNELS = ("rbf", "matern32")
 HYPERPARAMETER_TRIALS = 256
 REPLAY_CANDIDATES = 2048

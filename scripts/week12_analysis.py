@@ -1,4 +1,4 @@
-"""Reproducible Week 6 review using the chronological Week 5 model utilities."""
+"""Reproducible Week 12 review using chronological Week 11 observations."""
 
 from pathlib import Path
 
@@ -14,14 +14,14 @@ from week5_rigorous import (
 )
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 DIMENSIONS = (2, 2, 3, 4, 4, 5, 6, 8)
 
 
 def load_data(function_id):
     if function_id not in range(1, 9):
         raise ValueError(f"Unknown function: {function_id}")
-    folder = ROOT / "week_6" / f"function_{function_id}"
+    folder = ROOT / "week_12" / f"function_{function_id}"
     x = np.load(folder / "inputs.npy")
     y = np.load(folder / "outputs.npy").reshape(-1)
     if (
@@ -32,7 +32,7 @@ def load_data(function_id):
         or not np.isfinite(y).all()
         or np.any((x < 0) | (x > 1))
     ):
-        raise ValueError(f"Invalid Week 6 dataset for function {function_id}")
+        raise ValueError(f"Invalid Week 12 dataset for function {function_id}")
     return x, y
 
 
@@ -47,17 +47,21 @@ def review(function_id, candidate):
         raise ValueError(f"Candidate for function {function_id} has already been observed")
 
     rmse, _, _ = replay(x, y, function_id)
-    selected = min((name for name in rmse if name not in ("mean", "ridge")),
-                   key=lambda name: (rmse[name], name))
-    model = fit_model(x, y, selected, 19000 + function_id)
-    pool = np.round(candidate_pool(x, y, FINAL_CANDIDATES, 20000 + function_id), 6)
-    pool = pool[~np.any(np.all(pool[:, None, :] == np.round(x, 6)[None, :, :], axis=2), axis=1)]
+    selected = min(
+        (name for name in rmse if name not in ("mean", "ridge")),
+        key=lambda name: (rmse[name], name),
+    )
+    model = fit_model(x, y, selected, 79000 + function_id)
+    pool = np.round(candidate_pool(x, y, FINAL_CANDIDATES, 80000 + function_id), 6)
+    pool = pool[
+        ~np.any(np.all(pool[:, None, :] == np.round(x, 6)[None, :, :], axis=2), axis=1)
+    ]
     local = np.linalg.norm(pool - x[np.argmax(y)], axis=1) <= LOCAL_RADIUS
     if not len(pool) or not np.any(local):
         raise ValueError(f"No valid local candidate for function {function_id}")
     means, sds, scores = posterior(model, pool, np.max(y))
-    score = np.where(local, scores["EI"], -np.inf)
-    index = int(np.argmax(score))
+    local_score = np.where(local, scores["EI"], -np.inf)
+    index = int(np.argmax(local_score))
     candidate_mean, candidate_sd, candidate_scores = posterior(model, candidate[None, :], np.max(y))
     return {
         "function": function_id,

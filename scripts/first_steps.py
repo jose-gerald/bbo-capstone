@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 
-base_dir = Path("initial_data")
+base_dir = Path(__file__).resolve().parent.parent / "initial_data"
 
 for i in range(1, 9):
     folder = base_dir / f"function_{i}"

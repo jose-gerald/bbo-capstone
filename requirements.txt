@@ -2,3 +2,5 @@
 numpy==2.5.4
 # Only needed to run notebook.ipynb
 ipykernel==7.4.0
+# Only needed to regenerate figures/best_so_far.png (scripts/plot_results.py)
+matplotlib==3.11.2

@@ -1,74 +1,112 @@
 # Model Card: Local One-Input Bayesian Optimisation
 
-## 1. Overview
+A Gaussian-process-guided, human-in-the-loop optimiser used to maximise eight black-box functions in the BBO capstone project (rounds 1–13). The code is in `scripts/week5_rigorous.py` (pipeline) and `scripts/week6_analysis.py` to `scripts/week13_analysis.py` (weekly reviews). The reasoning for every query is in `notebook.ipynb`.
 
-- **Name:** Local one-input Bayesian optimisation with a validated Gaussian process.
-- **Type:** Sequential model-based optimisation. A Gaussian process (GP) surrogate, written in NumPy, scores candidate queries; the final choice of query is made by hand.
-- **Version:** as used in rounds 1–10. The pipeline code dates from round 5 (`week5_rigorous.py`); each later round has its own analysis script (`week6_analysis.py` to `week11_analysis.py`).
+## Model Description
 
-## 2. Intended use
+**Input:**
+- All observations so far for one function: input vectors in [0, 1]^d (d = 2 to 8) and their outputs.
+- A proposed query: usually the current best point with one input changed by 0.01–0.04.
 
-**Suitable for:** maximising expensive black-box functions with few inputs (2–8 here) and a very small evaluation budget, where each result arrives slowly and every decision must be explainable and reproducible.
+**Output:**
+- For the proposed query: the GP's predicted mean and uncertainty, its expected improvement (EI), and the best EI point found nearby, within 0.20 of the best.
+- Each model's held-out error on the four most recent queries.
+- The submitted query is chosen by hand from these outputs and recorded with a written rationale. It is not produced automatically.
 
-**To avoid:**
-- Problems where many evaluations are cheap. Standard libraries and broader search would be faster there.
-- Situations that need a guaranteed global optimum. This approach refines local regions.
-- High-dimensional problems. Changing one input at a time scales poorly.
-- Fully automated use. The step size and the choice of which input to move are human judgements.
+**Model Architecture:**
+- **Surrogate:** a Gaussian process written in NumPy, with an RBF or Matern 3/2 kernel and one lengthscale per input. Outputs are standardised. Function 5 also has log-output variants, because its outputs span about 0.1 to over 4,400.
+- **Hyperparameters:** lengthscales (0.05–3) and noise variance (1e-6–0.5) are tuned by seeded random search (256 trials), keeping the highest marginal likelihood.
+- **Model selection:** each week, a mean baseline, ridge regression and every GP variant predict the four most recent queries using only earlier data. The GP with the lowest error is used.
+- **Acquisition:**
+  - EI scores 16,384 seeded candidates, restricted to within 0.20 of the best point.
+  - UCB is computed for comparison.
+- **Decision layer (rounds 6–13), with written rules:**
+  - Change one input at a time.
+  - Continue a direction while it improves.
+  - Switch input once the best has worse results on both sides.
+  - Treat scattered neighbouring results as noise.
+  - Follow the raw data where the GP's error exceeds the outputs.
+- **Reproducibility:** every random step is seeded, so re-running the notebook gives identical output.
 
-## 3. Details: how the approach evolved
+How it evolved:
 
 | Rounds | Approach |
 |---|---|
-| 1 | No model. Combined traits shared by the best initial points; explored where the data showed no pattern (Functions 1 and 7). |
-| 2–4 | RBF-kernel GP as a second opinion. Hyperparameters fitted by marginal likelihood; leave-one-out validation; Function 5 modelled on log(y). Suggestions followed only where the raw data agreed. First one-input tests in round 4. |
-| 5 | Reproducible pipeline. Compares a mean baseline, ridge regression, and RBF and Matern 3/2 GPs (plus log-output GPs for Function 5) by their error on the four most recent queries, each predicted only from earlier data. Submitted the highest expected-improvement point within 0.20 of the best point. |
-| 6–10 | One-input steps from the best point, ranked by the selected GP. Continue a direction while it improves; switch input when results stop improving or look like noise; bracket the best from both sides. One deliberate exception: a multi-input half step for Function 4 in round 10. |
+| 1 | No model. Combined traits of the best initial points, and explored where the data showed no pattern. |
+| 2–4 | RBF GP as a second opinion, with leave-one-out validation. First one-input tests in round 4. |
+| 5 | Automated pipeline: model comparison, then the highest-EI point within 0.20 of the best. |
+| 6–13 | One-input steps ranked by the selected GP, with the decision rules above. The only exceptions were Function 4's multi-input moves in rounds 6 and 10. |
 
-All randomness is seeded: re-running the notebook gives identical output, and every submitted query matches the code and the returned data. The per-round reasoning is in `notebook.ipynb` and summarised in section 4 of the README.
+## Performance
 
-## 4. Performance
+**How it is measured:** the best output observed for each function (maximisation), compared with the best of the initial data, over all 104 queries (rounds 1–13).
 
-**Metric:** the best output observed for each function (maximisation), compared with the best of the initial data. I also count the rounds that set a new best.
+![Best output found so far, by function and round](figures/best_so_far.png)
 
-| Function | Inputs | Initial best | Best after round 10 | Rounds with a new best (of 10) | Round of current best |
-|---|---|---|---|---|---|
-| 1 | 2 | 7.71e-16 | 2.52e-9 | 3 | 10 |
-| 2 | 2 | 0.611 | 0.713 | 1 | 2 |
-| 3 | 3 | −0.0348 | −0.0096 | 6 | 10 |
-| 4 | 4 | −4.03 | 0.526 | 3 | 8 |
-| 5 | 4 | 1089 | 4442 | 7 | 10 |
-| 6 | 5 | −0.714 | −0.237 | 3 | 5 |
-| 7 | 6 | 1.365 | 2.432 | 8 | 10 |
-| 8 | 8 | 9.598 | 9.895 | 9 | 9 |
+| Function | Initial best | Final best | Rounds with a new best (of 13) |
+|---|---|---|---|
+| 1 | 7.71e-16 | 5.78e-7 | 5 |
+| 2 | 0.611 | 0.713 | 1 |
+| 3 | −0.0348 | −0.00765 | 7 |
+| 4 | −4.03 | 0.651 | 6 |
+| 5 | 1089 | 4445.5 | 10 |
+| 6 | −0.714 | −0.211 | 4 |
+| 7 | 1.365 | 2.601 | 10 |
+| 8 | 9.598 | 9.918 | 11 |
 
-Every function improved on its initial best, and 40 of the 80 queries set a new best. Gains have become small in recent rounds. Function 5's last two new bests added +0.74 and +0.60, and Function 8's added +0.0054 and +0.0018.
+Every function improved on its initial best, and 54 of the 104 queries set a new best.
 
-**Model check:** a model is trusted only if it beats predicting the mean on the four most recent queries. For example, in round 10 the GP's error was 0.034 for Function 7 and 0.0097 for Function 8. For Function 1, the GP's error stayed far larger than the outputs, so decisions there use the raw data.
+**Surrogate accuracy:** the root mean squared error (RMSE) of the GP on the four most recent queries (rounds 9–12), each predicted from earlier data only. The predict-the-mean baseline is shown for comparison. These are the figures used to choose the final (round 13) queries.
 
-## 5. Assumptions and limitations
+| Function | Selected GP | GP RMSE | Mean-baseline RMSE |
+|---|---|---|---|
+| 1 | Matern 3/2 | 1.6e-4 | 1.9e-4 |
+| 2 | RBF | 0.077 | 0.184 |
+| 3 | Matern 3/2 | 0.0027 | 0.067 |
+| 4 | Matern 3/2 | 0.096 | 13.7 |
+| 5 | Matern 3/2 | 1.07 | 3,176 |
+| 6 | Matern 3/2 | 0.086 | 0.85 |
+| 7 | Matern 3/2 | 0.049 | 1.79 |
+| 8 | Matern 3/2 | 0.0045 | 1.69 |
 
-**Assumptions:**
-- Inputs can be improved one at a time, meaning their effects are roughly independent.
-- The best region found so far contains the global maximum.
-- The function is smooth enough for an RBF or Matern GP.
-- Four recent queries are enough to choose between models.
+For Function 1, the GP's error, though below the baseline, is hundreds of times larger than the outputs themselves, which are about 1e-7. So decisions for Function 1 used the raw data. Four held-out points is a small test set, and the selected kernel can change from week to week.
 
-**Limitations and failure modes:**
-- **Local optima:** local search can converge on a local maximum. 38 of the 40 queries in weeks 6–10 lie within 0.1 of each best point, so most of each space is unexplored.
-- **Interactions:** a ridge that needs several inputs to move together cannot be followed one input at a time. The one multi-input step (Function 4, round 10) was predicted to give 0.81 but returned 0.414.
-- **Noise:** some bests may be lucky readings. For Functions 2 and 6, every nearby test came in below the best.
-- **Non-smooth behaviour:** Function 1 changes sign sharply, which a smooth GP cannot represent.
-- **Optimistic model selection:** choosing a model on four adaptively chosen points can flip from week to week.
+**Final-round check:** the GP's predictions for the round 13 queries, made before the results were known, against what came back.
 
-## 6. Ethical considerations
+| Function | Predicted mean (sd) | Actual | Difference in sd |
+|---|---|---|---|
+| 2 | 0.587 (0.015) | 0.574 | −0.9 |
+| 3 | −0.00796 (0.0018) | −0.0106 | −1.5 |
+| 4 | 0.580 (0.032) | 0.651 | +2.2 |
+| 5 | 4443.6 (8.5) | 4445.5 | +0.2 |
+| 6 | −0.256 (0.037) | −0.328 | −1.9 |
+| 7 | 2.589 (0.017) | 2.601 | +0.7 |
+| 8 | 9.915 (0.026) | 9.918 | +0.1 |
 
-The functions are abstract, and the data contains no personal information, so the main ethical concern is honest reporting.
+Function 1 is omitted, because the GP was not used for it; its final query returned −3.2e-5. Six of the seven results fall within two standard deviations of the prediction. Function 4 came in better than predicted.
+
+## Limitations
+
+- **Local, not global:** 38 of the 40 queries in rounds 6–10 lie within 0.1 of each function's best point, so most of each space was not sampled after round 5. The bests are local optima along the tested directions, not proven global maxima.
+- **Interacting inputs:** changing one input at a time cannot follow a ridge that needs several inputs to move together. Multi-input moves failed in round 5 (Functions 4 and 5) and round 10 (Function 4: predicted 0.81, returned 0.414).
+- **Noise:** no point was measured twice. Some bests may be favourable noise; Function 2's 0.713 has neighbours at 0.50–0.65.
+- **Non-smooth behaviour:** Function 1 is almost flat and changes sign sharply, which a smooth GP cannot represent at its output scale.
+- **The model can be confidently wrong:** Function 7's x6 = 0.82 was predicted at 2.451 (sd 0.031) and returned 2.234.
+- **Human judgement:** step sizes and the choice of input are judgement calls. They are documented in the notebook, but not encoded as an algorithm.
+
+## Trade-offs
+
+- **Interpretability vs speed:** one-input steps make every result traceable to a single cause, but progress is slower than moving several inputs together, and the approach scales poorly to many dimensions.
+- **Exploitation vs exploration:** staying near the best gave steady gains (Function 8 set new bests in eleven rounds), at the cost of leaving most of each space unexplored.
+- **Model vs raw data:** the GP is used only where it beats the baseline. This guards against bad predictions, but four held-out points give only a rough check.
+- **Performance issues:**
+  - The model works best on smooth, low-noise functions (3, 5, 7 and 8 near their bests).
+  - It struggles where outputs are tiny and change sign (Function 1), are noisy (Function 2), or where the good region is small and surrounded by much worse values (Function 4).
+
+## Intended use and ethical considerations
+
+- **Suitable for:** expensive black-box problems with few inputs and a small budget, where each decision must be explainable and reproducible.
+- **Not suitable for:** cheap evaluations (broader search is faster), problems needing a guaranteed global optimum, high-dimensional problems, or fully automated use.
 - **Transparency:** every query has a written rationale.
-- **Traceability:** the exact submitted queries are stored and checked against the code and the data.
-- **Reproducibility:** randomness is seeded and the environment is pinned (`requirements.txt`).
-- **Honest claims:** results are reported as best observed values, not proven optima, and the limits above are stated openly.
-
-This lets others reproduce the work, check it, and adapt it responsibly. For example, someone reusing it for real experiments would know they must add exploration and repeated measurements before trusting a single best value.
-
-**Is more detail needed?** I think this structure is sufficient. The card gives the decisions, evidence and limits at a glance, and links to the notebook for the full week-by-week reasoning instead of repeating it.
+- **Traceability:** the exact submitted queries are stored in `submitted_queries/` and checked against the code and the returned data.
+- **Honest reporting:** results are best observed values, not proven optima. Anyone reusing this for real experiments should add exploration and repeated measurements before trusting a single best value.
